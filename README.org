@@ -1,0 +1,172 @@
+#+TITLE: Лабораторная работа №6 — Взаимодействие контейнеров (nginx + php-fpm)
+
+Пустовой Алексей IA2404
+
+* Цель работы
+Освоить взаимодействие нескольких контейнеров Docker на примере связки nginx и php-fpm.
+
+* Задание
+Создать php-приложение на базе двух контейнеров:
+- nginx (frontend)
+- php-fpm (backend)
+
+Без использования docker-compose.
+
+* Ход работы
+
+** 1. Подготовка проекта
+
+Создана директория:
+#+BEGIN_SRC bash
+mkdir -p mounts/site
+#+END_SRC
+
+Скриншот:
+[[file:1.jpg]]
+
+В неё был скопирован PHP-сайт.
+
+Создан файл .gitignore:
+#+BEGIN_SRC
+mounts/site/*
+#+END_SRC
+
+Скриншот:
+[[file:2.jpg]]
+
+** 2. Создание конфигурации nginx
+
+Создан файл:
+nginx/default.conf
+
+Содержимое:
+#+BEGIN_SRC nginx
+server {
+    listen 80;
+    server_name _;
+    root /var/www/html;
+    index index.php;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \.php$ {
+        fastcgi_pass backend:9000;
+        fastcgi_index index.php;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        include fastcgi_params;
+    }
+}
+#+END_SRC
+
+Скриншот:
+[[file:3.jpg]]
+
+** 3. Создание сети
+
+#+BEGIN_SRC bash
+docker network create internal
+#+END_SRC
+
+Назначение:
+Создаёт изолированную сеть для взаимодействия контейнеров.
+
+Скриншот:
+[[file:4.jpg]]
+
+** 4. Запуск контейнера backend
+
+#+BEGIN_SRC bash
+docker run -d \
+--name backend \
+--network internal \
+-v $(pwd)/mounts/site:/var/www/html \
+php:7.4-fpm
+#+END_SRC
+
+Скриншот:
+[[file:5.jpg]]
+
+Назначение:
+- запускает php-fpm
+- монтирует сайт
+- подключает к сети internal
+
+** 5. Запуск контейнера frontend
+
+#+BEGIN_SRC bash
+docker run -d \
+--name frontend \
+--network internal \
+-p 80:80 \
+-v $(pwd)/mounts/site:/var/www/html \
+-v $(pwd)/nginx/default.conf:/etc/nginx/conf.d/default.conf \
+nginx:1.23-alpine
+#+END_SRC
+
+Скриншот:
+[[file:6.jpg]]
+
+Назначение:
+- запускает nginx
+- подключает сайт
+- подключает конфиг
+- пробрасывает порт
+
+** 6. index.php
+
+Содержимое файла index.php
+
+[[file:7.jpg]]
+
+** 7. Проверка работы
+
+Открываем:
+http://localhost
+
+Результат:
+Отображается PHP-сайт.
+
+Скриншот:
+[[file:8.jpg]]
+
+** 8. Проверка контейнеров
+
+#+BEGIN_SRC bash
+docker ps
+#+END_SRC
+
+Результат:
+Запущены контейнеры frontend и backend.
+
+Скриншот:
+[[file:9.png]]
+
+* Ответы на вопросы
+
+** 1. Каким образом контейнеры взаимодействуют?
+
+Контейнеры взаимодействуют через сеть Docker (internal).
+nginx отправляет запросы PHP через fastcgi в контейнер backend.
+
+** 2. Как контейнеры видят друг друга?
+
+Контейнеры видят друг друга по имени контейнера.
+В данном случае backend доступен по имени "backend".
+
+** 3. Почему необходимо было переопределять конфигурацию nginx?
+
+Стандартный nginx не поддерживает обработку PHP.
+Поэтому необходимо:
+- настроить обработку .php файлов
+- указать передачу запросов в php-fpm контейнер
+
+* Вывод
+
+В ходе работы:
+- изучено взаимодействие контейнеров
+- настроена связка nginx + php-fpm
+- реализована передача запросов между контейнерами
+
+Получен практический опыт построения многоконтейнерных приложений без docker-compose.
